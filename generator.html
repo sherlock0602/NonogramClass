@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <title>星芒數織 - 關卡生成器 (匯出 JSON 版)</title>
+  <style>
+    body {
+      margin: 0; background: radial-gradient(circle at center, #1a1a2e, #0f0f1a);
+      color: #fff; font-family: 'Segoe UI', Tahoma, sans-serif;
+      display: flex; flex-direction: column; align-items: center;
+      min-height: 100vh; padding: 20px; box-sizing: border-box;
+    }
+    h1 { text-shadow: 0 0 10px #00f3ff; letter-spacing: 2px; }
+    .container { display: flex; flex-wrap: wrap; gap: 30px; justify-content: center; width: 100%; max-width: 1000px; }
+    .panel { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 15px; padding: 25px; box-shadow: 0 0 30px rgba(0, 243, 255, 0.1); flex: 1; min-width: 300px; }
+    h2 { color: #00f3ff; border-bottom: 1px solid rgba(0, 243, 255, 0.3); padding-bottom: 10px; font-size: 1.2rem; }
+    .control-group { margin-bottom: 20px; }
+    label { display: block; margin-bottom: 8px; color: #ccc; font-size: 0.9rem; }
+    input[type="range"] { width: 100%; accent-color: #00f3ff; }
+    .value-display { color: #00f3ff; font-weight: bold; float: right; }
+    .checkbox-group { display: flex; align-items: center; gap: 10px; }
+    .preview-box { display: flex; justify-content: center; align-items: center; background: rgba(0, 0, 0, 0.5); border-radius: 8px; padding: 10px; min-height: 200px; margin-bottom: 20px; }
+    canvas { image-rendering: pixelated; box-shadow: 0 0 10px rgba(255,255,255,0.1); }
+    textarea { width: 100%; height: 200px; background: rgba(0, 0, 0, 0.6); color: #00ff88; border: 1px solid rgba(0, 243, 255, 0.3); border-radius: 8px; padding: 15px; font-family: monospace; resize: none; box-sizing: border-box; }
+    button { margin-top: 15px; width: 100%; padding: 12px; background: rgba(0, 243, 255, 0.1); color: #00f3ff; border: 1px solid #00f3ff; border-radius: 8px; font-size: 16px; cursor: pointer; transition: all 0.3s; font-weight: bold; }
+    button:hover { background: #00f3ff; color: #000; box-shadow: 0 0 15px #00f3ff; }
+  </style>
+</head>
+<body>
+  <h1>星芒數織 - 關卡生成器</h1>
+  <div class="container">
+    <div class="panel">
+      <h2>1. 參數設定</h2>
+      <div class="control-group">
+        <label>自訂關卡名稱</label>
+        <input type="text" id="levelName" value="自訂關卡" style="width: 100%; padding: 8px; background: #222; color: #fff; border: 1px solid #444; border-radius: 4px;">
+      </div>
+      <div class="control-group"><label>上傳圖片</label><input type="file" id="imageInput" accept="image/*"></div>
+      <div class="control-group"><label>網格大小 <span class="value-display" id="sizeValue">10 x 10</span></label><input type="range" id="sizeSlider" min="5" max="25" value="10" step="5"></div>
+      <div class="control-group"><label>黑白判定閾值 <span class="value-display" id="thresholdValue">128</span></label><input type="range" id="thresholdSlider" min="1" max="254" value="128"></div>
+      <div class="control-group checkbox-group"><input type="checkbox" id="invertCheckbox"><label style="margin: 0;">反轉黑白</label></div>
+    </div>
+    <div class="panel">
+      <h2>2. 預覽與下載</h2>
+      <div class="preview-box"><canvas id="previewCanvas"></canvas></div>
+      <textarea id="outputCode" readonly placeholder="此處顯示 JSON 資料預覽..."></textarea>
+      <button id="downloadBtn">💾 下載 JSON 關卡檔</button>
+    </div>
+  </div>
+
+  <script>
+    const imageInput = document.getElementById('imageInput');
+    const sizeSlider = document.getElementById('sizeSlider');
+    const thresholdSlider = document.getElementById('thresholdSlider');
+    const invertCheckbox = document.getElementById('invertCheckbox');
+    const levelNameInput = document.getElementById('levelName');
+    const previewCanvas = document.getElementById('previewCanvas');
+    const outputCode = document.getElementById('outputCode');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const ctx = previewCanvas.getContext('2d', { willReadFrequently: true });
+    
+    let uploadedImage = new Image();
+    let currentLevelData = null;
+
+    imageInput.addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = event => { uploadedImage.src = event.target.result; uploadedImage.onload = processImage; };
+      reader.readAsDataURL(file);
+    });
+
+    [sizeSlider, thresholdSlider, invertCheckbox, levelNameInput].forEach(el => el.addEventListener('input', updateUI));
+
+    function updateUI() {
+      document.getElementById('sizeValue').innerText = `${sizeSlider.value} x ${sizeSlider.value}`;
+      document.getElementById('thresholdValue').innerText = thresholdSlider.value;
+      processImage();
+    }
+
+    function processImage() {
+      if (!uploadedImage.src) return;
+      const size = parseInt(sizeSlider.value);
+      const threshold = parseInt(thresholdSlider.value);
+      const invert = invertCheckbox.checked;
+
+      previewCanvas.width = previewCanvas.height = size;
+      previewCanvas.style.width = previewCanvas.style.height = '200px';
+
+      const ratio = Math.max(size / uploadedImage.width, size / uploadedImage.height);
+      const drawWidth = uploadedImage.width * ratio, drawHeight = uploadedImage.height * ratio;
+      const dx = (size - drawWidth) / 2, dy = (size - drawHeight) / 2;
+      
+      ctx.fillStyle = "white"; ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(uploadedImage, dx, dy, drawWidth, drawHeight);
+
+      const imageData = ctx.getImageData(0, 0, size, size);
+      const data = imageData.data;
+      const solutionMatrix = [];
+
+      for (let y = 0; y < size; y++) {
+        const row = [];
+        for (let x = 0; x < size; x++) {
+          const i = (y * size + x) * 4;
+          const brightness = (data[i] * 299 + data[i+1] * 587 + data[i+2] * 114) / 1000;
+          let isFilled = brightness < threshold ? 1 : 0;
+          if (invert) isFilled = isFilled === 1 ? 0 : 1;
+          row.push(isFilled);
+          data[i] = data[i+1] = data[i+2] = (isFilled === 1 ? 0 : 255);
+        }
+        solutionMatrix.push(row);
+      }
+      ctx.putImageData(imageData, 0, 0);
+
+      currentLevelData = {
+        name: levelNameInput.value || "自訂關卡",
+        difficulty: size <= 10 ? "⭐⭐⭐⭐" : "⭐⭐⭐⭐⭐",
+        size: size,
+        solution: solutionMatrix
+      };
+      
+      // 顯示 JSON 字串
+      outputCode.value = JSON.stringify(currentLevelData, null, 2);
+    }
+
+    downloadBtn.addEventListener('click', () => {
+      if (!currentLevelData) return alert("請先上傳圖片並生成關卡！");
+      
+      const jsonString = JSON.stringify(currentLevelData, null, 2);
+      const blob = new Blob([jsonString], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      
+      const a = document.createElement('a');
+      a.href = url;
+      // 用關卡名稱當作預設檔名
+      a.download = `${currentLevelData.name}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>星芒數織</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <h1>星芒數織</h1>
+  
+  <div id="controls">
+    <select id="level-select"></select>
+    <span id="difficulty-badge">難度：⭐</span>
+    <!-- 隱藏的檔案上傳器，由下拉選單觸發 -->
+    <input type="file" id="file-upload" accept=".json" style="display: none;">
+  </div>
+
+  <div id="game-container">
+    <div id="board" class="board"></div>
+  </div>
+
+  <div id="rules-container">
+    <h2>📜 遊戲規則與操作</h2>
+    <ul>
+      <li><strong>線索數字：</strong> 旁邊的數字代表該行或列有幾個「連續塗黑」的格子。</li>
+      <li><strong>多個數字：</strong> 若有多個數字，代表兩組黑格之間 <strong>至少要用打叉空一格</strong>。</li>
+      <li><strong>滑鼠左鍵：</strong> 塗黑（確定有方塊的地方）。再次點擊可取消。</li>
+      <li><strong>滑鼠右鍵：</strong> 打叉（確定絕對沒有方塊的地方）。再次點擊可取消。</li>
+    </ul>
+  </div>
+
+  <div id="win-overlay" class="hidden">
+    <h2>🎉 邏輯破解！通關成功 🎉</h2>
+    <button id="next-level-btn">下一關</button>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
