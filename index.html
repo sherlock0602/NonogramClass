@@ -10,12 +10,15 @@
 
   <h1>星芒數織</h1>
   
-  <div id="controls">
-    <select id="level-select"></select>
-    <span id="difficulty-badge">難度：⭐</span>
-    <!-- 隱藏的檔案上傳器，由下拉選單觸發 -->
-    <input type="file" id="file-upload" accept=".json" style="display: none;">
-  </div>
+  <!-- 在 index.html 尋找 <div id="controls"> 並將其替換為以下內容 -->
+<div id="controls">
+  <select id="level-select"></select>
+  <span id="difficulty-badge">難度：⭐</span>
+  <!-- 新增的重置按鈕 -->
+  <button id="reset-btn">🔄 重置</button>
+  <!-- 隱藏的檔案上傳器 -->
+  <input type="file" id="file-upload" accept=".json" style="display: none;">
+</div>
 
   <div id="game-container">
     <div id="board" class="board"></div>

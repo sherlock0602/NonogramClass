@@ -240,6 +240,18 @@ const difficultyBadge = document.getElementById('difficulty-badge');
 const winOverlay = document.getElementById('win-overlay');
 const nextLevelBtn = document.getElementById('next-level-btn');
 const fileUpload = document.getElementById('file-upload');
+const resetBtn = document.getElementById('reset-btn'); // 新增重置按鈕參考
+
+// 新增拖曳狀態變數
+let isDragging = false;
+let dragAction = null; // 'fill'(塗黑), 'mark'(打叉), 'erase'(清除)
+let dragButton = null; // 0(左鍵), 2(右鍵)
+
+// 監聽全域的滑鼠放開事件，停止拖曳
+document.addEventListener('mouseup', () => {
+  isDragging = false;
+  dragAction = null;
+});
 
 function init() {
   refreshSelectMenu();
@@ -270,6 +282,14 @@ function init() {
     }
   });
 
+  // 新增重置按鈕功能
+  resetBtn.addEventListener('click', () => {
+    const interactiveCells = document.querySelectorAll('.interactive');
+    interactiveCells.forEach(cell => {
+      cell.classList.remove('filled', 'marked');
+    });
+  });
+
   loadLevel(currentLevelIndex);
 }
 
@@ -287,7 +307,7 @@ function refreshSelectMenu() {
   let importOption = document.createElement('option');
   importOption.value = 'import';
   importOption.textContent = '📁 從資料夾選取 JSON 關卡...';
-  importOption.style.color = '#ffd700'; // 讓它看起來特別一點
+  importOption.style.color = '#ffd700';
   levelSelect.appendChild(importOption);
 }
 
@@ -356,26 +376,69 @@ function loadLevel(index) {
       cell.dataset.row = r;
       cell.dataset.col = c;
       
-      cell.addEventListener('mousedown', handleInteraction);
+      // 支援滑鼠按下與拖曳的事件監聽
+      cell.addEventListener('mousedown', handleInteractionStart);
+      cell.addEventListener('mouseenter', handleInteractionEnter);
       cell.addEventListener('contextmenu', e => e.preventDefault());
       boardEl.appendChild(cell);
     }
   }
 }
 
-function handleInteraction(e) {
+// 處理滑鼠按下的初始邏輯
+function handleInteractionStart(e) {
   e.preventDefault(); 
   const cell = e.target;
   if (!cell.classList.contains('interactive')) return;
 
-  if (e.button === 0) {
-    if (cell.classList.contains('marked')) cell.classList.remove('marked');
-    cell.classList.toggle('filled');
-  } else if (e.button === 2) {
-    if (cell.classList.contains('filled')) cell.classList.remove('filled');
-    cell.classList.toggle('marked');
+  isDragging = true;
+  dragButton = e.button;
+
+  if (e.button === 0) { // 左鍵
+    if (cell.classList.contains('filled')) {
+      dragAction = 'erase';
+      cell.classList.remove('filled');
+    } else {
+      dragAction = 'fill';
+      cell.classList.remove('marked');
+      cell.classList.add('filled');
+    }
+  } else if (e.button === 2) { // 右鍵
+    if (cell.classList.contains('marked')) {
+      dragAction = 'erase';
+      cell.classList.remove('marked');
+    } else {
+      dragAction = 'mark';
+      cell.classList.remove('filled');
+      cell.classList.add('marked');
+    }
   }
   
+  checkWinCondition();
+}
+
+// 處理滑鼠拖曳經過的邏輯
+function handleInteractionEnter(e) {
+  if (!isDragging) return;
+  const cell = e.target;
+  if (!cell.classList.contains('interactive')) return;
+
+  if (dragButton === 0) { // 左鍵拖曳
+    if (dragAction === 'fill') {
+      cell.classList.remove('marked');
+      cell.classList.add('filled');
+    } else if (dragAction === 'erase') {
+      cell.classList.remove('filled');
+    }
+  } else if (dragButton === 2) { // 右鍵拖曳
+    if (dragAction === 'mark') {
+      cell.classList.remove('filled');
+      cell.classList.add('marked');
+    } else if (dragAction === 'erase') {
+      cell.classList.remove('marked');
+    }
+  }
+
   checkWinCondition();
 }
 
