@@ -10,15 +10,17 @@
 
   <h1>星芒數織</h1>
   
-  <!-- 在 index.html 尋找 <div id="controls"> 並將其替換為以下內容 -->
 <div id="controls">
-  <select id="level-select"></select>
-  <span id="difficulty-badge">難度：⭐</span>
-  <!-- 新增的重置按鈕 -->
-  <button id="reset-btn">🔄 重置</button>
-  <!-- 隱藏的檔案上傳器 -->
-  <input type="file" id="file-upload" accept=".json" style="display: none;">
-</div>
+    <select id="level-select"></select>
+    <span id="difficulty-badge">難度：⭐</span>
+    
+    <!-- 新增：專為平板/手機設計的觸控模式切換按鈕 -->
+    <button id="touch-mode-btn" class="mode-fill">🖐️ 模式：⬛ 塗黑</button>
+    
+    <!-- 原本的重置與上傳按鈕 -->
+    <button id="reset-btn">🔄 重置</button>
+    <input type="file" id="file-upload" accept=".json" style="display: none;">
+  </div>
 
   <div id="game-container">
     <div id="board" class="board"></div>

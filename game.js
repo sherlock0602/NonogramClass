@@ -240,26 +240,36 @@ const difficultyBadge = document.getElementById('difficulty-badge');
 const winOverlay = document.getElementById('win-overlay');
 const nextLevelBtn = document.getElementById('next-level-btn');
 const fileUpload = document.getElementById('file-upload');
-const resetBtn = document.getElementById('reset-btn'); // 新增重置按鈕參考
+const resetBtn = document.getElementById('reset-btn');
+const touchModeBtn = document.getElementById('touch-mode-btn'); // 新增觸控按鈕參考
 
-// 新增拖曳狀態變數
+// 滑鼠/觸控 狀態變數
 let isDragging = false;
-let dragAction = null; // 'fill'(塗黑), 'mark'(打叉), 'erase'(清除)
-let dragButton = null; // 0(左鍵), 2(右鍵)
+let dragAction = null; 
+let dragButton = null; 
+let currentTouchMode = 'fill'; // 'fill' (左鍵/塗黑), 'mark' (右鍵/打叉)
+let lastTouchedCell = null; // 紀錄上一個摸到的格子，避免重複觸發
 
-// 監聽全域的滑鼠放開事件，停止拖曳
-document.addEventListener('mouseup', () => {
+// 監聽全域的滑鼠與觸控放開事件，停止拖曳
+document.addEventListener('mouseup', endDrag);
+document.addEventListener('touchend', endDrag);
+
+function endDrag() {
   isDragging = false;
   dragAction = null;
-});
+  lastTouchedCell = null;
+}
+
+// 監聽畫板層級的觸控滑動事件 (使用 elementFromPoint 追蹤手指位置)
+boardEl.addEventListener('touchmove', handleTouchMove, { passive: false });
 
 function init() {
   refreshSelectMenu();
 
   levelSelect.addEventListener('change', (e) => {
     if (e.target.value === 'import') {
-      fileUpload.click(); // 喚起檔案選擇視窗
-      e.target.value = currentLevelIndex; // 暫時恢復原本的選單值
+      fileUpload.click();
+      e.target.value = currentLevelIndex; 
       return;
     }
     currentLevelIndex = parseInt(e.target.value);
@@ -282,7 +292,6 @@ function init() {
     }
   });
 
-  // 新增重置按鈕功能
   resetBtn.addEventListener('click', () => {
     const interactiveCells = document.querySelectorAll('.interactive');
     interactiveCells.forEach(cell => {
@@ -290,10 +299,22 @@ function init() {
     });
   });
 
+  // 觸控模式切換邏輯
+  touchModeBtn.addEventListener('click', () => {
+    if (currentTouchMode === 'fill') {
+      currentTouchMode = 'mark';
+      touchModeBtn.textContent = '🖐️ 模式：❌ 打叉';
+      touchModeBtn.className = 'mode-mark';
+    } else {
+      currentTouchMode = 'fill';
+      touchModeBtn.textContent = '🖐️ 模式：⬛ 塗黑';
+      touchModeBtn.className = 'mode-fill';
+    }
+  });
+
   loadLevel(currentLevelIndex);
 }
 
-// 重新生成下拉選單
 function refreshSelectMenu() {
   levelSelect.innerHTML = '';
   levels.forEach((lvl, index) => {
@@ -303,7 +324,6 @@ function refreshSelectMenu() {
     levelSelect.appendChild(option);
   });
   
-  // 加入載入檔案的選項
   let importOption = document.createElement('option');
   importOption.value = 'import';
   importOption.textContent = '📁 從資料夾選取 JSON 關卡...';
@@ -311,7 +331,6 @@ function refreshSelectMenu() {
   levelSelect.appendChild(importOption);
 }
 
-// 處理 JSON 檔案上傳
 function handleFileUpload(e) {
   const file = e.target.files[0];
   if (!file) return;
@@ -320,23 +339,18 @@ function handleFileUpload(e) {
   reader.onload = function(event) {
     try {
       const importedLevel = JSON.parse(event.target.result);
-      
-      // 基本格式驗證
       if (!importedLevel.size || !importedLevel.solution) {
         throw new Error("不是正確的數織關卡格式！");
       }
-      
       levels.push(importedLevel);
       currentLevelIndex = levels.length - 1;
-      
       refreshSelectMenu();
       levelSelect.value = currentLevelIndex;
       loadLevel(currentLevelIndex);
-      
     } catch (err) {
       alert("讀取檔案失敗：" + err.message);
     }
-    fileUpload.value = ''; // 清空選擇器，以便下次能選同一個檔案
+    fileUpload.value = ''; 
   };
   reader.readAsText(file);
 }
@@ -376,16 +390,39 @@ function loadLevel(index) {
       cell.dataset.row = r;
       cell.dataset.col = c;
       
-      // 支援滑鼠按下與拖曳的事件監聽
+      // 電腦版滑鼠事件
       cell.addEventListener('mousedown', handleInteractionStart);
       cell.addEventListener('mouseenter', handleInteractionEnter);
       cell.addEventListener('contextmenu', e => e.preventDefault());
+      
+      // 行動版觸控事件
+      cell.addEventListener('touchstart', handleTouchStart, { passive: false });
+      
       boardEl.appendChild(cell);
     }
   }
 }
 
-// 處理滑鼠按下的初始邏輯
+// 共用的繪製邏輯
+function applyAction(cell, action, isPrimary) {
+  if (isPrimary) { // 塗黑模式
+    if (action === 'fill') {
+      cell.classList.remove('marked');
+      cell.classList.add('filled');
+    } else if (action === 'erase') {
+      cell.classList.remove('filled');
+    }
+  } else { // 打叉模式
+    if (action === 'mark') {
+      cell.classList.remove('filled');
+      cell.classList.add('marked');
+    } else if (action === 'erase') {
+      cell.classList.remove('marked');
+    }
+  }
+}
+
+// ----------------- 滑鼠事件處理 -----------------
 function handleInteractionStart(e) {
   e.preventDefault(); 
   const cell = e.target;
@@ -394,54 +431,62 @@ function handleInteractionStart(e) {
   isDragging = true;
   dragButton = e.button;
 
-  if (e.button === 0) { // 左鍵
-    if (cell.classList.contains('filled')) {
-      dragAction = 'erase';
-      cell.classList.remove('filled');
-    } else {
-      dragAction = 'fill';
-      cell.classList.remove('marked');
-      cell.classList.add('filled');
-    }
-  } else if (e.button === 2) { // 右鍵
-    if (cell.classList.contains('marked')) {
-      dragAction = 'erase';
-      cell.classList.remove('marked');
-    } else {
-      dragAction = 'mark';
-      cell.classList.remove('filled');
-      cell.classList.add('marked');
-    }
+  const isPrimary = (e.button === 0);
+  if (isPrimary) {
+    dragAction = cell.classList.contains('filled') ? 'erase' : 'fill';
+  } else if (e.button === 2) {
+    dragAction = cell.classList.contains('marked') ? 'erase' : 'mark';
   }
   
+  applyAction(cell, dragAction, isPrimary);
   checkWinCondition();
 }
 
-// 處理滑鼠拖曳經過的邏輯
 function handleInteractionEnter(e) {
   if (!isDragging) return;
   const cell = e.target;
   if (!cell.classList.contains('interactive')) return;
-
-  if (dragButton === 0) { // 左鍵拖曳
-    if (dragAction === 'fill') {
-      cell.classList.remove('marked');
-      cell.classList.add('filled');
-    } else if (dragAction === 'erase') {
-      cell.classList.remove('filled');
-    }
-  } else if (dragButton === 2) { // 右鍵拖曳
-    if (dragAction === 'mark') {
-      cell.classList.remove('filled');
-      cell.classList.add('marked');
-    } else if (dragAction === 'erase') {
-      cell.classList.remove('marked');
-    }
-  }
-
+  applyAction(cell, dragAction, dragButton === 0);
   checkWinCondition();
 }
 
+// ----------------- 觸控事件處理 -----------------
+function handleTouchStart(e) {
+  e.preventDefault(); 
+  const cell = e.target;
+  if (!cell.classList.contains('interactive')) return;
+
+  isDragging = true;
+  lastTouchedCell = cell;
+
+  const isPrimary = (currentTouchMode === 'fill');
+  if (isPrimary) {
+    dragAction = cell.classList.contains('filled') ? 'erase' : 'fill';
+  } else {
+    dragAction = cell.classList.contains('marked') ? 'erase' : 'mark';
+  }
+
+  applyAction(cell, dragAction, isPrimary);
+  checkWinCondition();
+}
+
+function handleTouchMove(e) {
+  if (!isDragging) return;
+  e.preventDefault(); // 防止滾動
+  
+  // 取得手指當前位置下方的 DOM 元素
+  const touch = e.touches[0];
+  const cell = document.elementFromPoint(touch.clientX, touch.clientY);
+
+  if (!cell || !cell.classList.contains('interactive') || cell === lastTouchedCell) return;
+  
+  lastTouchedCell = cell;
+  const isPrimary = (currentTouchMode === 'fill');
+  applyAction(cell, dragAction, isPrimary);
+  checkWinCondition();
+}
+
+// ----------------- 通關檢查 -----------------
 function checkWinCondition() {
   const level = levels[currentLevelIndex];
   const interactiveCells = document.querySelectorAll('.interactive');
